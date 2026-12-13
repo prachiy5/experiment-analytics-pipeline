@@ -1,0 +1,232 @@
+version: 2
+models:
+- name: fct_experiment_readout
+  description: 'The experiment readout: one row per experiment per metric, control vs treatment, with p-values,
+    confidence intervals, CUPED variance reduction and a plain-language verdict. Contract enforced, because dashboards
+    and the metrics assistant read it.
+
+    '
+  config:
+    contract:
+      enforced: true
+  columns:
+  - name: experiment_id
+    data_type: varchar
+    description: The experiment.
+    constraints:
+    - type: not_null
+  - name: metric_name
+    data_type: varchar
+    description: Metric being compared.
+    constraints:
+    - type: not_null
+  - name: metric_type
+    data_type: varchar
+    description: mean (per user, with CUPED) or ratio (delta method).
+  - name: metric_role
+    data_type: varchar
+    description: primary, guardrail or secondary, from the experiment registry.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - primary
+          - guardrail
+          - secondary
+  - name: control_users
+    data_type: bigint
+    description: Analyzable users in control.
+  - name: treatment_users
+    data_type: bigint
+    description: Analyzable users in treatment.
+  - name: control_value
+    data_type: double
+    description: Mean per user, or the ratio, in control.
+  - name: treatment_value
+    data_type: double
+    description: Metric value in treatment.
+  - name: absolute_diff
+    data_type: double
+    description: treatment_value - control_value
+  - name: relative_lift
+    data_type: double
+    description: absolute_diff / control_value
+  - name: relative_ci_low
+    data_type: double
+    description: Lower bound of the 95% confidence interval for relative_lift.
+  - name: relative_ci_high
+    data_type: double
+    description: Upper bound of the 95% confidence interval for relative_lift.
+  - name: p_value
+    data_type: double
+    description: Two-sided p-value without CUPED.
+  - name: cuped_relative_lift
+    data_type: double
+    description: Lift after the CUPED adjustment. Null for ratio metrics.
+  - name: cuped_relative_ci_low
+    data_type: double
+    description: Lower bound of the 95% confidence interval for cuped_relative_lift.
+  - name: cuped_relative_ci_high
+    data_type: double
+    description: Upper bound of the 95% confidence interval for cuped_relative_lift.
+  - name: cuped_p_value
+    data_type: double
+    description: p-value after CUPED adjustment.
+  - name: cuped_variance_reduction
+    data_type: double
+    description: Share of variance CUPED removed (0.5 = the experiment needs half the users).
+  - name: is_significant
+    data_type: boolean
+    description: p-value (CUPED when available) below var('alpha').
+  - name: is_trustworthy
+    data_type: boolean
+    description: False when the experiment has a sample ratio mismatch.
+    constraints:
+    - type: not_null
+  - name: verdict
+    data_type: varchar
+    description: Plain-language result.
+    constraints:
+    - type: not_null
+  data_tests:
+  - unique_combination_of_columns:
+      arguments:
+        columns:
+        - experiment_id
+        - metric_name
+- name: fct_experiment_assignments
+  description: Who is in each experiment, from their first exposure, and whether they can be analyzed.
+  columns:
+  - name: excluded_reason
+    description: Why a user cannot be analyzed (for example logged_in_multiple_variants). Null when analyzable.
+  - name: variant
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - control
+          - treatment
+    description: control or treatment. Null when the user was logged in both.
+  - name: experiment_id
+    description: Experiment id from the experiments registry seed.
+  - name: user_id
+    description: The user who triggered the event.
+  - name: first_exposure_at
+    description: First time the user was shown the experiment.
+  - name: exposure_date
+    description: Date of first_exposure_at. Post-period metrics count from this day.
+  - name: variant_count
+    description: Number of variants the user was logged in. More than 1 means a logging bug.
+  - name: exposure_events
+    description: Exposure events logged for the user in this experiment.
+  - name: is_analyzable
+    description: True when the user has exactly one variant and can be analyzed.
+  data_tests:
+  - unique_combination_of_columns:
+      arguments:
+        columns:
+        - experiment_id
+        - user_id
+  - expression_is_true:
+      arguments:
+        expression: is_analyzable = (variant is not null)
+- name: fct_experiment_user_metrics
+  description: One row per analyzable user per experiment, with pre-period (CUPED covariate) and post-exposure metrics.
+  data_tests:
+  - unique_combination_of_columns:
+      arguments:
+        columns:
+        - experiment_id
+        - user_id
+  - expression_is_true:
+      arguments:
+        expression: post_active_days >= 1
+  columns:
+  - name: experiment_id
+    description: Experiment id from the experiments registry seed.
+  - name: user_id
+    description: The user who triggered the event.
+  - name: variant
+    description: control or treatment. Null when the user was logged in both.
+  - name: exposure_date
+    description: Date of first_exposure_at. Post-period metrics count from this day.
+  - name: pre_saves
+    description: Saves in the 14 days before the experiment started (the CUPED covariate).
+  - name: pre_impressions
+    description: Impressions in the 14 days before the experiment started (the CUPED covariate).
+  - name: pre_clicks
+    description: Clicks in the 14 days before the experiment started (the CUPED covariate).
+  - name: pre_hides
+    description: Hides in the 14 days before the experiment started (the CUPED covariate).
+  - name: pre_searches
+    description: Searches in the 14 days before the experiment started (the CUPED covariate).
+  - name: pre_sessions
+    description: Sessions in the 14 days before the experiment started (the CUPED covariate).
+  - name: pre_active_days
+    description: Active days in the 14 days before the experiment started (the CUPED covariate).
+  - name: post_saves
+    description: Saves from the user's exposure_date to the experiment end.
+  - name: post_impressions
+    description: Impressions from the user's exposure_date to the experiment end.
+  - name: post_clicks
+    description: Clicks from the user's exposure_date to the experiment end.
+  - name: post_hides
+    description: Hides from the user's exposure_date to the experiment end.
+  - name: post_searches
+    description: Searches from the user's exposure_date to the experiment end.
+  - name: post_sessions
+    description: Sessions from the user's exposure_date to the experiment end.
+  - name: post_active_days
+    description: Active days from the user's exposure_date to the experiment end.
+- name: fct_experiment_srm
+  description: Sample ratio mismatch check per experiment (chi-square, 1 degree of freedom).
+  columns:
+  - name: experiment_id
+    data_tests:
+    - unique
+    - not_null
+    description: Experiment id from the experiments registry seed.
+  - name: p_value
+    data_tests:
+    - accepted_range:
+        arguments:
+          min_value: 0
+          max_value: 1
+    description: p-value of the test.
+  - name: control_users
+    description: Analyzable users in control.
+  - name: treatment_users
+    description: Analyzable users in treatment.
+  - name: total_users
+    description: control_users plus treatment_users.
+  - name: expected_treatment_share
+    description: Share of users the experiment was meant to put in treatment.
+  - name: observed_treatment_share
+    description: Share actually in treatment.
+  - name: chi_square
+    description: Chi-square statistic for the split against the expected share.
+  - name: has_srm
+    description: 'True when p_value is below var(''srm_alpha''): the split is broken and results are not trusted.'
+- name: fct_experiment_daily_lift
+  description: Saves per active user by days since first exposure, to spot novelty effects that fade.
+  data_tests:
+  - unique_combination_of_columns:
+      arguments:
+        columns:
+        - experiment_id
+        - days_since_exposure
+  columns:
+  - name: experiment_id
+    description: Experiment id from the experiments registry seed.
+  - name: days_since_exposure
+    description: Days between the user's exposure_date and the activity day.
+  - name: control_active_users
+    description: Control users active that many days after exposure.
+  - name: treatment_active_users
+    description: Treatment users active that many days after exposure.
+  - name: control_saves_per_active_user
+    description: Saves per active control user on that day.
+  - name: treatment_saves_per_active_user
+    description: Saves per active treatment user on that day.
+  - name: relative_lift
+    description: treatment over control, minus 1.

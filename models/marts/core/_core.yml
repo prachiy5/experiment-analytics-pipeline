@@ -1,0 +1,81 @@
+version: 2
+models:
+- name: fct_user_daily
+  description: 'One row per user per active day. Incremental and safe for late data (see the model SQL). The semantic
+    layer''s metrics are defined on this table.
+
+    '
+  columns:
+  - name: user_day_id
+    data_tests:
+    - unique
+    - not_null
+    description: user_id and event_date joined; unique key for incremental loads.
+  - name: user_id
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_users')
+          field: user_id
+    description: The user who triggered the event.
+  - name: event_date
+    data_tests:
+    - not_null
+    description: Date of event_at.
+  - name: saves
+    description: Ideas saved to a board.
+    data_tests:
+    - accepted_range:
+        arguments:
+          min_value: 0
+  - name: sessions
+    description: Sessions that started on this day.
+  - name: platform
+    description: ios, android or web.
+  - name: events
+    description: Clean events in this row's grain.
+  - name: app_opens
+    description: app_open events.
+  - name: impressions
+    description: Ideas shown to the user.
+  - name: clicks
+    description: Ideas clicked.
+  - name: hides
+    description: Ideas hidden with see less like this.
+  - name: searches
+    description: Searches run.
+  - name: follows
+    description: Accounts followed.
+  - name: last_ingest_date
+    description: Latest ingest_date that contributed events to this row. Used to find rows to rebuild.
+  data_tests:
+  - expression_is_true:
+      arguments:
+        expression: clicks <= impressions + 50
+- name: dim_users
+  description: One row per user, with profile fields, activity range and the bot flag.
+  columns:
+  - name: user_id
+    data_tests:
+    - unique
+    - not_null
+    description: The user who triggered the event.
+  - name: country
+    data_tests:
+    - not_null
+    description: Two-letter country code.
+  - name: signup_date
+    description: Day the user signed up.
+  - name: primary_platform
+    description: Platform the user signed up on.
+  - name: first_active_date
+    description: First day with a clean event.
+  - name: last_active_date
+    description: Last day with a clean event.
+  - name: active_days
+    description: Days with at least one clean event.
+  - name: is_bot
+    description: True when the user hit the bot limits on any day; their events are excluded.
+  - name: bot_reason
+    description: Which bot limit the user hit (events per day or per minute).

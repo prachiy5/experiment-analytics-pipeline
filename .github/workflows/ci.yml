@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pipeline:
+    name: Build and test the pipeline on 41M simulated events
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DBT_PROFILES_DIR: ${{ github.workspace }}
+    steps:
+      - name: Free disk space (the simulated lake and warehouse need about 12 GB)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Tracking plan seeds match tracking_plan/events.yml
+        run: python scripts/compile_tracking_plan.py --check
+
+      - name: Simulate 6 weeks of events for 60,000 users and land them
+        run: python scripts/generate_data.py --land-all
+
+      - name: dbt build (models, contracts, unit tests, data tests, planted-answer tests)
+        run: dbt build
+
+      - name: Semantic layer validates against the warehouse
+        run: |
+          mf validate-configs
+          mf query --metrics save_rate,saves_per_active_user --group-by metric_time__week,user_day__platform --order metric_time__week
+
+      - name: Every model and column is documented
+        run: python scripts/check_docs_coverage.py
+
+      - name: Metrics assistant checks (no API calls)
+        run: python -m pytest -q assistant/tests
+
+      - name: Docs site
+        run: dbt docs generate
+
+      - name: Partition pruning benchmark
+        run: python scripts/benchmark_partition_pruning.py
+
+      - name: Incremental build equals a full rebuild after late data arrives
+        run: |
+          rm -rf data/outbox lumen.duckdb
+          ./scripts/prove_incremental.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dbt-docs
+          path: |
+            target/index.html
+            target/manifest.json
+            target/catalog.json

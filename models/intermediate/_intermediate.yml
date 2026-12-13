@@ -1,0 +1,309 @@
+version: 2
+models:
+- name: int_events__validated
+  description: Every raw event, checked against the tracking plan. Incremental by ingest_date partition.
+  columns:
+  - name: quarantine_reason
+    description: Null for a valid event. Otherwise why it broke the tracking plan.
+  - name: ingest_date
+    data_tests:
+    - not_null
+    description: Day the event landed in the raw lake (the Hive partition). Drives incremental loads.
+  - name: event_id
+    description: Unique id the app gives each event. Retries can log the same id twice.
+  - name: event_name
+    description: What happened, e.g. impression, click, save. Must be in the tracking plan.
+  - name: user_id
+    description: The user who triggered the event.
+  - name: client_ts
+    description: Device clock time in epoch milliseconds, as sent by the app. Can be wrong.
+  - name: server_ts
+    description: When the server received the event.
+  - name: platform
+    description: ios, android or web.
+  - name: app_version
+    description: App version that sent the event.
+  - name: country
+    description: Two-letter country code.
+  - name: experiments
+    description: List of (experiment_id, variant) the user was in when the event fired.
+  - name: properties
+    description: Event properties as a JSON string, checked against the tracking plan.
+  - name: event_at
+    description: 'Best estimate of when the event happened: device time, or server time when the device clock is
+      not plausible.'
+  - name: event_date
+    description: Date of event_at.
+  - name: used_server_time
+    description: True when the device clock was implausible and server time was used instead.
+- name: int_events__deduped
+  description: Valid events with client retries removed (first copy received wins).
+  columns:
+  - name: event_id
+    data_tests:
+    - unique
+    - not_null
+    description: Unique id the app gives each event. Retries can log the same id twice.
+  - name: event_name
+    description: What happened, e.g. impression, click, save. Must be in the tracking plan.
+  - name: user_id
+    description: The user who triggered the event.
+  - name: client_ts
+    description: Device clock time in epoch milliseconds, as sent by the app. Can be wrong.
+  - name: server_ts
+    description: When the server received the event.
+  - name: ingest_date
+    description: Day the event landed in the raw lake (the Hive partition). Drives incremental loads.
+  - name: platform
+    description: ios, android or web.
+  - name: app_version
+    description: App version that sent the event.
+  - name: country
+    description: Two-letter country code.
+  - name: experiments
+    description: List of (experiment_id, variant) the user was in when the event fired.
+  - name: properties
+    description: Event properties as a JSON string, checked against the tracking plan.
+  - name: event_at
+    description: 'Best estimate of when the event happened: device time, or server time when the device clock is
+      not plausible.'
+  - name: event_date
+    description: Date of event_at.
+  - name: used_server_time
+    description: True when the device clock was implausible and server time was used instead.
+  - name: quarantine_reason
+    description: 'Always null here: only valid events reach this model.'
+- name: int_bot_users
+  description: Users whose activity is not humanly possible.
+  columns:
+  - name: user_id
+    data_tests:
+    - unique
+    - not_null
+    description: The user who triggered the event.
+  - name: max_events_per_day
+    description: Most events the user logged in one day.
+  - name: max_events_per_minute
+    description: Most events the user logged in one minute.
+  - name: bot_reason
+    description: Which bot limit the user hit (events per day or per minute).
+- name: int_events__clean
+  description: Valid, de-duplicated, non-bot events with properties parsed into columns. The base for all metrics.
+  columns:
+  - name: event_id
+    data_tests:
+    - unique
+    - not_null
+    description: Unique id the app gives each event. Retries can log the same id twice.
+  - name: user_id
+    data_tests:
+    - not_null
+    description: The user who triggered the event.
+  - name: event_name
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('tracking_plan_events')
+          field: event_name
+    description: What happened, e.g. impression, click, save. Must be in the tracking plan.
+  - name: event_at
+    description: 'Best estimate of when the event happened: device time, or server time when the device clock is
+      not plausible.'
+  - name: event_date
+    description: Date of event_at.
+  - name: server_ts
+    description: When the server received the event.
+  - name: ingest_date
+    description: Day the event landed in the raw lake (the Hive partition). Drives incremental loads.
+  - name: platform
+    description: ios, android or web.
+  - name: app_version
+    description: App version that sent the event.
+  - name: country
+    description: Two-letter country code.
+  - name: experiments
+    description: List of (experiment_id, variant) the user was in when the event fired.
+  - name: item_id
+    description: Idea the event is about (impressions, clicks, saves, hides).
+  - name: surface
+    description: Where in the app the event happened, e.g. home_feed or search.
+  - name: experiment_id
+    description: Experiment id from the experiments registry seed.
+  - name: variant
+    description: control or treatment. Null when the user was logged in both.
+  - name: used_autocomplete
+    description: 'For searches: whether the query came from an autocomplete suggestion.'
+- name: int_sessions
+  description: One row per session. A session ends after var('session_gap_minutes') idle minutes.
+  columns:
+  - name: session_id
+    data_tests:
+    - unique
+    - not_null
+    description: user_id plus the session number; unique.
+  - name: user_id
+    description: The user who triggered the event.
+  - name: session_number
+    description: Nth session of the user, starting at 1.
+  - name: session_start_at
+    description: Time of the session's first event.
+  - name: session_end_at
+    description: Time of the session's last event.
+  - name: session_date
+    description: Date the session started.
+  - name: events
+    description: Clean events in this row's grain.
+  data_tests:
+  - expression_is_true:
+      arguments:
+        expression: session_end_at >= session_start_at
+- name: int_experiment_exposures
+  description: First exposure per user per experiment, and how many variants the logs showed.
+  data_tests:
+  - unique_combination_of_columns:
+      arguments:
+        columns:
+        - experiment_id
+        - user_id
+  columns:
+  - name: experiment_id
+    description: Experiment id from the experiments registry seed.
+  - name: user_id
+    description: The user who triggered the event.
+  - name: first_exposure_at
+    description: First time the user was shown the experiment.
+  - name: exposure_date
+    description: Date of first_exposure_at. Post-period metrics count from this day.
+  - name: variant_count
+    description: Number of variants the user was logged in. More than 1 means a logging bug.
+  - name: first_variant_alphabetically
+    description: One of the user's variants, used only to break ties; not for analysis.
+  - name: exposure_events
+    description: Exposure events logged for the user in this experiment.
+unit_tests:
+- name: validation_catches_tracking_plan_violations
+  description: Each kind of broken event gets the right quarantine reason; a good event gets none.
+  model: int_events__validated
+  overrides:
+    macros:
+      is_incremental: false
+  given:
+  - input: ref('stg_raw_events__events')
+    format: sql
+    rows: 'select ''e1'' as event_id, ''save'' as event_name, ''u1'' as user_id, 0::bigint as client_ts, timestamp
+      ''2026-10-01 10:00'' as server_ts, date ''2026-10-01'' as ingest_date, ''ios'' as platform, ''17.2.1'' as
+      app_version, ''US'' as country, []::struct(experiment_id varchar, variant varchar)[] as experiments, ''{"item_id":"i1","board_id":"b1","surface":"home_feed"}''
+      as properties, timestamp ''2026-10-01 10:00'' as event_at, date ''2026-10-01'' as event_date, true as used_server_time
+
+      union all select ''e2'', ''save'', ''u1'', 0, timestamp ''2026-10-01 10:00'', date ''2026-10-01'', ''android'',
+      ''9.4.0'', ''US'', [], ''{"board_id":"b1","surface":"home_feed"}'', timestamp ''2026-10-01 10:00'', date ''2026-10-01'',
+      true
+
+      union all select ''e3'', ''impresion'', ''u1'', 0, timestamp ''2026-10-01 10:00'', date ''2026-10-01'', ''web'',
+      ''web'', ''US'', [], ''{"item_id":"i1"}'', timestamp ''2026-10-01 10:00'', date ''2026-10-01'', true
+
+      union all select ''e4'', ''search'', ''u1'', 0, timestamp ''2026-10-01 10:00'', date ''2026-10-01'', ''web'',
+      ''web'', ''US'', [], ''{"query_length":"long","result_count":3}'', timestamp ''2026-10-01 10:00'', date ''2026-10-01'',
+      true
+
+      union all select ''e5'', ''save'', null, 0, timestamp ''2026-10-01 10:00'', date ''2026-10-01'', ''ios'',
+      ''17.2.1'', ''US'', [], ''{"item_id":"i1","board_id":"b1","surface":"home_feed"}'', timestamp ''2026-10-01
+      10:00'', date ''2026-10-01'', true
+
+      union all select ''e6'', ''search'', ''u1'', 0, timestamp ''2026-10-01 10:00'', date ''2026-10-01'', ''web'',
+      ''web'', ''US'', [], ''not json'', timestamp ''2026-10-01 10:00'', date ''2026-10-01'', true
+
+      '
+  - input: ref('tracking_plan_properties')
+    rows:
+    - event_name: save
+      property_name: item_id
+      property_type: string
+      is_required: true
+    - event_name: save
+      property_name: board_id
+      property_type: string
+      is_required: true
+    - event_name: save
+      property_name: surface
+      property_type: string
+      is_required: true
+    - event_name: search
+      property_name: query_length
+      property_type: integer
+      is_required: true
+    - event_name: search
+      property_name: result_count
+      property_type: integer
+      is_required: true
+  expect:
+    rows:
+    - event_id: e1
+      quarantine_reason: null
+    - event_id: e2
+      quarantine_reason: missing_required_property:item_id
+    - event_id: e3
+      quarantine_reason: unknown_event_name
+    - event_id: e4
+      quarantine_reason: wrong_type:query_length
+    - event_id: e5
+      quarantine_reason: missing_user_id
+    - event_id: e6
+      quarantine_reason: invalid_json
+- name: sessions_split_after_30_idle_minutes
+  description: Events 29 minutes apart stay in one session; a 31-minute gap starts a new one.
+  model: int_sessions
+  given:
+  - input: ref('int_events__clean')
+    format: sql
+    rows: 'select ''a'' as event_id, ''u1'' as user_id, timestamp ''2026-10-01 10:00'' as event_at
+
+      union all select ''b'', ''u1'', timestamp ''2026-10-01 10:29''
+
+      union all select ''c'', ''u1'', timestamp ''2026-10-01 11:00''
+
+      union all select ''d'', ''u2'', timestamp ''2026-10-01 10:05''
+
+      '
+  expect:
+    rows:
+    - session_id: u1-1
+      events: 2
+    - session_id: u1-2
+      events: 1
+    - session_id: u2-1
+      events: 1
+- name: event_time_falls_back_to_server_time_for_broken_clocks
+  model: stg_raw_events__events
+  given:
+  - input: source('raw_events', 'events')
+    format: sql
+    rows: 'select ''ok'' as event_id, ''save'' as event_name, ''u1'' as user_id, epoch_ms(timestamp ''2026-10-01
+      09:59:58'') as client_ts, timestamp ''2026-10-01 10:00'' as server_ts, {''platform'': ''ios'', ''app_version'':
+      ''1'', ''country'': ''US''} as context, []::struct(experiment_id varchar, variant varchar)[] as experiments,
+      ''{}'' as properties, date ''2026-10-01'' as ingest_date
+
+      union all select ''offline'', ''save'', ''u1'', epoch_ms(timestamp ''2026-09-29 08:00''), timestamp ''2026-10-01
+      10:00'', {''platform'': ''ios'', ''app_version'': ''1'', ''country'': ''US''}, [], ''{}'', date ''2026-10-01''
+
+      union all select ''epoch_zero'', ''save'', ''u1'', 0, timestamp ''2026-10-01 10:00'', {''platform'': ''ios'',
+      ''app_version'': ''1'', ''country'': ''US''}, [], ''{}'', date ''2026-10-01''
+
+      union all select ''future'', ''save'', ''u1'', epoch_ms(timestamp ''2036-10-01 10:00''), timestamp ''2026-10-01
+      10:00'', {''platform'': ''ios'', ''app_version'': ''1'', ''country'': ''US''}, [], ''{}'', date ''2026-10-01''
+
+      '
+  expect:
+    rows:
+    - event_id: ok
+      event_at: '2026-10-01 09:59:58'
+      used_server_time: false
+    - event_id: offline
+      event_at: '2026-09-29 08:00:00'
+      used_server_time: false
+    - event_id: epoch_zero
+      event_at: '2026-10-01 10:00:00'
+      used_server_time: true
+    - event_id: future
+      event_at: '2026-10-01 10:00:00'
+      used_server_time: true

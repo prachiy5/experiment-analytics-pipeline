@@ -1,0 +1,62 @@
+version: 2
+models:
+- name: audit_event_quarantine
+  description: Every event that broke the tracking plan, with the reason.
+  columns:
+  - name: quarantine_reason
+    data_tests:
+    - not_null
+    description: Why the event broke the tracking plan; null for valid events.
+  - name: event_id
+    description: Unique id the app gives each event. Retries can log the same id twice.
+  - name: event_name
+    description: What happened, e.g. impression, click, save. Must be in the tracking plan.
+  - name: user_id
+    description: The user who triggered the event.
+  - name: platform
+    description: ios, android or web.
+  - name: app_version
+    description: App version that sent the event.
+  - name: ingest_date
+    description: Day the event landed in the raw lake (the Hive partition). Drives incremental loads.
+  - name: event_date
+    description: Date of event_at.
+  - name: properties
+    description: Event properties as a JSON string, checked against the tracking plan.
+- name: audit_pipeline_health_daily
+  description: 'Health of each ingest_date partition: volume, quarantine rate and top reason, duplicates, late events
+    and bot events. Fails the build when a quarantine spike has no known incident.
+
+    '
+  columns:
+  - name: ingest_date
+    data_tests:
+    - unique
+    - not_null
+    description: Day the event landed in the raw lake (the Hive partition). Drives incremental loads.
+  - name: needs_attention
+    description: True when the quarantine rate is above var('max_quarantine_rate') and no known incident explains
+      it.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - false
+  - name: raw_events
+    description: Events in the partition as landed.
+  - name: quarantined_events
+    description: Events that broke the tracking plan.
+  - name: quarantine_rate
+    description: quarantined_events divided by raw_events.
+  - name: top_quarantine_reason
+    description: Most common quarantine_reason that day.
+  - name: duplicate_events
+    description: Repeat copies of an event_id that were dropped.
+  - name: late_events
+    description: Events whose event_date is before their ingest_date.
+  - name: bot_events
+    description: Events from users flagged as bots.
+  - name: clean_events
+    description: Events kept for analysis.
+  - name: incident_id
+    description: Known incident that explains the day's quarantine, from the known_data_incidents seed.

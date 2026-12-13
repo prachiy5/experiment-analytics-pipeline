@@ -1,0 +1,8 @@
+# Airflow lives in its own virtualenv; it calls dbt from the main one (LUMEN_DBT_EXECUTABLE).
+# Install with Airflow's constraints file, e.g. for Python 3.12:
+#   pip install -r orchestration/requirements.txt \
+#     -c https://raw.githubusercontent.com/apache/airflow/constraints-3.1.8/constraints-3.12.txt
+apache-airflow==3.1.8
+astronomer-cosmos==1.16.0
+duckdb==2.0.1
+pytest==9.2.0

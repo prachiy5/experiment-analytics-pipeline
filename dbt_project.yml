@@ -1,0 +1,74 @@
+name: experiment_analytics
+version: "1.0.0"
+config-version: 2
+profile: experiment_analytics
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+
+clean-targets: ["target", "dbt_packages"]
+
+on-run-start:
+  - "{{ register_raw_files() }}"
+
+vars:
+  # Only ingest_date partitions up to this day are treated as landed. The daily Airflow run sets it
+  # to the run date; leaving it open reads everything that has landed.
+  ingest_through: "2099-12-31"
+  # How far back (in ingest days) the incremental models re-check, for partitions that were re-landed.
+  reprocess_days: 1
+  # A new session starts after this many minutes without an event.
+  session_gap_minutes: 30
+  # Bot rules: a user is a bot if they ever exceed either limit.
+  bot_max_events_per_day: 1500
+  bot_max_events_per_minute: 120
+  # Days of history before an experiment starts, used as the CUPED covariate.
+  cuped_preperiod_days: 14
+  # A sample ratio mismatch is flagged when the chi-square p-value is below this.
+  srm_alpha: 0.001
+  # Significance level for experiment readouts.
+  alpha: 0.05
+  # A day whose quarantine rate is above this needs a matching row in seeds/known_data_incidents.csv.
+  max_quarantine_rate: 0.005
+
+seeds:
+  experiment_analytics:
+    +schema: reference
+    experiments:
+      +column_types:
+        start_date: date
+        end_date: date
+        expected_treatment_share: double
+    known_data_incidents:
+      +column_types:
+        start_date: date
+        end_date: date
+
+models:
+  experiment_analytics:
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+    marts:
+      +materialized: table
+      core:
+        +schema: core
+      experiments:
+        +schema: experiments
+      audit:
+        +schema: audit
+      utilities:
+        +schema: utilities
+
+data_tests:
+  experiment_analytics:
+    +severity: error
+
+flags:
+  send_anonymous_usage_stats: false

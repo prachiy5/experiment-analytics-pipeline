@@ -1,0 +1,35 @@
+version: 2
+
+# Raw logs land as Hive-partitioned Parquet in data/raw (like an S3 data lake).
+# The on-run-start hook `register_raw_files` exposes each path as a view.
+sources:
+  - name: raw_events
+    description: Product event logs from the iOS, Android and web apps, as received by the logging servers.
+    tables:
+      - name: events
+        description: >
+          One row per event the logging servers received, partitioned by the day it was received
+          (ingest_date). Delivery is at-least-once, so the same event_id can arrive twice. Mobile
+          clients can upload days late. `context` is a struct, `experiments` is a list of structs,
+          and `properties` is a JSON string whose shape depends on event_name (see tracking_plan/).
+        meta:
+          parquet_path: data/raw/events/*/*.parquet
+          hive_partitioned: true
+        config:
+          loaded_at_field: server_ts
+          freshness:
+            warn_after: {count: 2, period: day}
+        columns:
+          - name: event_id
+          - name: ingest_date
+            data_tests: [not_null]
+
+  - name: raw_users
+    description: Daily export of user profiles from the accounts service.
+    tables:
+      - name: users
+        meta:
+          parquet_path: data/raw/users/users.parquet
+        columns:
+          - name: user_id
+            data_tests: [not_null, unique]

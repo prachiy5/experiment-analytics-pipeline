@@ -1,0 +1,13 @@
+version: 2
+models:
+- name: metricflow_time_spine
+  description: One row per day. Required by the dbt Semantic Layer.
+  time_spine:
+    standard_granularity_column: date_day
+  columns:
+  - name: date_day
+    granularity: day
+    data_tests:
+    - unique
+    - not_null
+    description: One row per calendar day, for MetricFlow.

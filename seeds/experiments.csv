@@ -1,0 +1,4 @@
+experiment_id,experiment_name,owner,hypothesis,start_date,end_date,exposure_surface,control_variant,treatment_variant,expected_treatment_share,primary_metric,guardrail_metrics
+home_feed_ranker_v2,Home feed ranker v2,home-feed,A ranker trained on saves shows more ideas people want to keep so saves per user go up,2026-10-15,2026-11-11,home_feed,control,treatment,0.5,saves_per_user,hides_per_user|sessions_per_user
+search_autocomplete_v3,Search autocomplete v3,search,Better autocomplete makes searching easier so searches per user go up,2026-10-22,2026-11-11,search,control,treatment,0.5,searches_per_user,sessions_per_user
+aa_holdout_check,A/A check of the assignment service,experimentation,Both groups get the same product so no metric should differ,2026-10-15,2026-11-11,home_feed,control,treatment,0.5,saves_per_user,sessions_per_user

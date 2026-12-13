@@ -1,0 +1,30 @@
+version: 2
+
+seeds:
+  - name: tracking_plan_events
+    description: Generated from tracking_plan/events.yml. One row per allowed event name. Do not edit by hand.
+    columns:
+      - name: event_name
+        data_tests: [unique, not_null]
+  - name: tracking_plan_properties
+    description: Generated from tracking_plan/events.yml. One row per event property, with its type and whether it is required.
+    columns:
+      - name: property_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [string, integer, number, boolean]
+  - name: experiments
+    description: The experiment registry. Every experiment must be registered here with its dates, split, primary metric and guardrails before it can be analyzed.
+    columns:
+      - name: experiment_id
+        data_tests: [unique, not_null]
+      - name: expected_treatment_share
+        data_tests:
+          - accepted_range:
+              arguments: {min_value: 0.01, max_value: 0.99}
+  - name: known_data_incidents
+    description: Logging incidents that were found, explained and accepted. A quarantine spike with no matching incident fails the build.
+    columns:
+      - name: incident_id
+        data_tests: [unique, not_null]

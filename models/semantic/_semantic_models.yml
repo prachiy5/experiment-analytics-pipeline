@@ -1,0 +1,126 @@
+version: 2
+
+# dbt Semantic Layer (MetricFlow). Product metrics are defined once here, so a dashboard, a
+# notebook and the metrics assistant (assistant/) all get the same "saves" and "save rate".
+
+semantic_models:
+  - name: user_daily
+    description: Product activity per user per day.
+    model: ref('fct_user_daily')
+    defaults:
+      agg_time_dimension: event_date
+    entities:
+      - name: user_day
+        type: primary
+        expr: user_day_id
+      - name: user
+        type: foreign
+        expr: user_id
+    dimensions:
+      - name: event_date
+        type: time
+        type_params:
+          time_granularity: day
+      - name: platform
+        type: categorical
+        description: Platform the user was on that day (ios, android, web).
+    measures:
+      - name: saves
+        agg: sum
+      - name: impressions
+        agg: sum
+      - name: clicks
+        agg: sum
+      - name: hides
+        agg: sum
+      - name: searches
+        agg: sum
+      - name: follows
+        agg: sum
+      - name: sessions
+        agg: sum
+      - name: active_users
+        description: Distinct users with at least one event.
+        agg: count_distinct
+        expr: user_id
+
+  - name: users
+    description: One row per user.
+    model: ref('dim_users')
+    entities:
+      - name: user
+        type: primary
+        expr: user_id
+    dimensions:
+      - name: country
+        type: categorical
+      - name: primary_platform
+        type: categorical
+      - name: signup_date
+        type: time
+        type_params:
+          time_granularity: day
+
+metrics:
+  - name: saves
+    label: Saves
+    description: Ideas saved to a board. The main engagement metric.
+    type: simple
+    type_params: {measure: saves}
+  - name: impressions
+    label: Impressions
+    type: simple
+    type_params: {measure: impressions}
+  - name: clicks
+    label: Clicks
+    type: simple
+    type_params: {measure: clicks}
+  - name: hides
+    label: Hides
+    description: Ideas hidden with "see less like this". A guardrail metric.
+    type: simple
+    type_params: {measure: hides}
+  - name: searches
+    label: Searches
+    type: simple
+    type_params: {measure: searches}
+  - name: follows
+    label: Follows
+    type: simple
+    type_params: {measure: follows}
+  - name: sessions
+    label: Sessions
+    type: simple
+    type_params: {measure: sessions}
+  - name: active_users
+    label: Active users
+    description: Distinct users with any activity in the period. Not additive across days.
+    type: simple
+    type_params: {measure: active_users}
+  - name: save_rate
+    label: Save rate
+    description: Saves per impression.
+    type: ratio
+    type_params:
+      numerator: saves
+      denominator: impressions
+  - name: click_through_rate
+    label: Click-through rate
+    description: Clicks per impression.
+    type: ratio
+    type_params:
+      numerator: clicks
+      denominator: impressions
+  - name: saves_per_active_user
+    label: Saves per active user
+    type: ratio
+    type_params:
+      numerator: saves
+      denominator: active_users
+  - name: hide_rate
+    label: Hide rate
+    description: Hides per impression.
+    type: ratio
+    type_params:
+      numerator: hides
+      denominator: impressions

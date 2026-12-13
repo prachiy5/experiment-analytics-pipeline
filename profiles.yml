@@ -1,0 +1,8 @@
+# Runs fully local and free: DuckDB is an in-process database file.
+experiment_analytics:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('DBT_DUCKDB_PATH', 'lumen.duckdb') }}"
+      threads: 4

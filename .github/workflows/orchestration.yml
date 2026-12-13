@@ -1,0 +1,40 @@
+name: Orchestration
+
+on:
+  push:
+    paths: ["orchestration/**", "scripts/land_partition.py", "models/**", "macros/**", ".github/workflows/orchestration.yml"]
+  workflow_dispatch:
+
+jobs:
+  airflow:
+    name: Airflow DAG tests and backfill proof
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DBT_PROFILES_DIR: ${{ github.workspace }}
+      AIRFLOW_HOME: ${{ github.workspace }}/.airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__COSMOS__ENABLE_TELEMETRY: "False"
+      LUMEN_DBT_EXECUTABLE: ${{ github.workspace }}/.venv-dbt/bin/dbt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: dbt in its own virtualenv
+        run: |
+          python -m venv .venv-dbt
+          .venv-dbt/bin/pip install -r requirements.txt
+          .venv-dbt/bin/dbt parse
+
+      - name: Airflow with its constraints file
+        run: |
+          pip install -r orchestration/requirements.txt \
+            -c https://raw.githubusercontent.com/apache/airflow/constraints-3.1.8/constraints-3.12.txt
+
+      - name: DAG imports, has the right shape, landing is idempotent
+        run: python -m pytest -q orchestration/tests
+
+      - name: Backfill three days, re-run one, compare with a one-shot build
+        run: ./orchestration/prove_backfill.sh

@@ -1,0 +1,62 @@
+version: 2
+models:
+- name: stg_raw_events__events
+  description: 'Raw events with the nested `context` struct flattened and a trustworthy event time. Only partitions
+    up to var(''ingest_through'') are read.
+
+    '
+  columns:
+  - name: event_at
+    description: Client time when it is believable, otherwise server time.
+    data_tests:
+    - not_null
+  - name: used_server_time
+    description: True when the client clock was off (for example 1970 or years in the future) and server time was
+      used.
+  - name: experiments
+    description: List of {experiment_id, variant} structs the user was exposed to when the event fired.
+  - name: ingest_date
+    description: The partition the event landed in (the day the server received it).
+    data_tests:
+    - not_null
+  - name: event_id
+    description: Unique id the app gives each event. Retries can log the same id twice.
+  - name: event_name
+    description: What happened, e.g. impression, click, save. Must be in the tracking plan.
+  - name: user_id
+    description: The user who triggered the event.
+  - name: client_ts
+    description: Device clock time in epoch milliseconds, as sent by the app. Can be wrong.
+  - name: server_ts
+    description: When the server received the event.
+  - name: platform
+    description: ios, android or web.
+  - name: app_version
+    description: App version that sent the event.
+  - name: country
+    description: Two-letter country code.
+  - name: properties
+    description: Event properties as a JSON string, checked against the tracking plan.
+  - name: event_date
+    description: Date of event_at.
+- name: stg_raw_users__users
+  description: User profiles from the accounts service.
+  columns:
+  - name: user_id
+    data_tests:
+    - unique
+    - not_null
+    description: The user who triggered the event.
+  - name: primary_platform
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - ios
+          - android
+          - web
+    description: Platform the user signed up on.
+  - name: signup_date
+    description: Day the user signed up.
+  - name: country
+    description: Two-letter country code.

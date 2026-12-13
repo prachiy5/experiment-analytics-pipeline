@@ -1,0 +1,9 @@
+event_name,owner,plan_version
+app_open,core-app,3
+impression,home-feed,3
+click,home-feed,3
+save,saving,3
+hide,home-feed,3
+search,search,3
+follow,social,3
+experiment_exposure,experimentation,3

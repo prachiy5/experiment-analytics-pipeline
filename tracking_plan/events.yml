@@ -1,0 +1,103 @@
+# Lumen tracking plan: the instrumentation standard for product events.
+#
+# Every event the apps send must be listed here. The pipeline validates each raw event against
+# this file and quarantines anything that breaks it, with a reason, instead of dropping it silently.
+#
+# Rules (see tracking_plan/README.md for the full standard):
+#   - Event names are snake_case, object_action or action, present tense: save, search, app_open.
+#   - Every event carries the envelope fields below. Event-specific fields go in `properties`.
+#   - A property is either required (the event is invalid without it) or optional.
+#   - Types: string, integer, number, boolean. Integers must parse as whole numbers.
+#   - Changing a required property is a breaking change: bump `version` and tell the owning team.
+#   - Run `python scripts/compile_tracking_plan.py` after editing. CI fails if the seeds are stale.
+
+version: 3
+
+envelope:
+  - name: event_id
+    type: string
+    required: true
+    description: Unique per event. Clients retry on network errors, so the same event_id can arrive twice.
+  - name: event_name
+    type: string
+    required: true
+  - name: user_id
+    type: string
+    required: true
+  - name: client_ts
+    type: integer
+    required: true
+    description: Client clock, epoch milliseconds. Clocks can be wrong, so server_ts is the fallback.
+  - name: server_ts
+    type: timestamp
+    required: true
+    description: When the logging server received the event.
+  - name: context
+    type: struct
+    required: true
+    description: platform, app_version, country.
+  - name: experiments
+    type: list
+    required: false
+    description: The experiments and variants the user was exposed to when the event fired.
+
+events:
+  - name: app_open
+    owner: core-app
+    description: The app or website was opened or brought to the foreground.
+    properties:
+      - {name: entry_point, type: string, required: true, description: "icon, push, link or browser"}
+
+  - name: impression
+    owner: home-feed
+    description: An idea card was shown on screen for at least 50% of its area for 1 second.
+    properties:
+      - {name: item_id, type: string, required: true}
+      - {name: surface, type: string, required: true, description: "home_feed, search or closeup"}
+      - {name: position, type: integer, required: true, description: "0-based slot in the feed"}
+
+  - name: click
+    owner: home-feed
+    description: The user opened an idea card.
+    properties:
+      - {name: item_id, type: string, required: true}
+      - {name: surface, type: string, required: true}
+
+  - name: save
+    owner: saving
+    description: The user saved an idea to one of their boards. The main engagement metric.
+    properties:
+      - {name: item_id, type: string, required: true}
+      - {name: board_id, type: string, required: true}
+      - {name: surface, type: string, required: true}
+
+  - name: hide
+    owner: home-feed
+    description: The user hid an idea ("see less like this"). Used as a guardrail metric.
+    properties:
+      - {name: item_id, type: string, required: true}
+      - {name: reason, type: string, required: false}
+
+  - name: search
+    owner: search
+    description: The user ran a search.
+    properties:
+      - {name: query_length, type: integer, required: true}
+      - {name: result_count, type: integer, required: true}
+      - {name: used_autocomplete, type: boolean, required: false}
+
+  - name: follow
+    owner: social
+    description: The user followed another user.
+    properties:
+      - {name: target_user_id, type: string, required: true}
+
+  - name: experiment_exposure
+    owner: experimentation
+    description: >
+      Logged when a user reaches the surface an experiment changes. The first exposure decides
+      when a user enters the experiment. Assignment alone does not count.
+    properties:
+      - {name: experiment_id, type: string, required: true}
+      - {name: variant, type: string, required: true}
+      - {name: surface, type: string, required: true}
